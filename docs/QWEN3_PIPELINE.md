@@ -125,8 +125,8 @@ structure and overlays are real.
 v2 accepts plain text as an alternative to an EPUB:
 
 ```bat
-run.bat --v2 --folder "C:\books\my text book" --lang en
-run.bat --v2 --folder "C:\books\my text book" --lang en --split
+run.bat --v2 --folder "C:\books\my text book"
+run.bat --v2 --folder "C:\books\my text book" --split
 ```
 
 - **Several `.txt` files** — each file is one chapter, sorted naturally by name.
@@ -138,8 +138,9 @@ run.bat --v2 --folder "C:\books\my text book" --lang en --split
 - **Form feeds** — a single file without `--split` is also split on `\f`
   (page/chapter breaks) when there is more than one block.
 - **Front matter** — text before the first heading becomes its own chapter.
-- **Language is required** — plain text has no `dc:language`, so pass `--lang`.
-  Use a Qwen3-supported language name or code (see below).
+- **Language defaults to English** — plain text has no `dc:language`, so
+  English is assumed. Pass `--lang` with a Qwen3-supported name or code (see
+  below) to change it.
 - **Title/author** — `--title` defaults to the TXT file name (single file) or
   folder name (multiple files); `--author` is optional.
 - **Encoding** — UTF-8/UTF-16 BOMs are detected, then strict UTF-8, then
@@ -169,7 +170,7 @@ Pass these after `--v2`, e.g. `run.bat --v2 --folder . --device cuda:0`.
 | `--author TEXT` | Author name (optional, TXT). |
 | `--audio-dir PATH` | Read audio from another folder. |
 | `--out PATH` | Output folder (default: `<folder>/output`). |
-| `--lang CODE` | Language name or code: `en`, `eng`, `English`, … Default: EPUB `dc:language`; required for TXT. |
+| `--lang CODE` | Language name or code: `en`, `eng`, `English`, … Default: EPUB `dc:language`; English for TXT or when the EPUB has none. |
 | `--exclude REGEX` | Skip matching EPUB documents. Default skips `cover`, `nav`, `toc`, `titlepage`. Pass `""` to keep everything. |
 | `--max-chunk-seconds N` | Planned narration length per alignment pass (default 150). Maximum 170: with the safety tail, no pass exceeds qwen-asr's 180-second audio limit. |
 | `--min-coverage F` | Reject a chapter when less than this fraction of characters align (default 0.98). |

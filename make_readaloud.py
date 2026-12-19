@@ -670,8 +670,6 @@ def run(root, work, args):
     source_kind, source = _select_source(root, args)
     if source_kind == "text":
         language = (getattr(args, "lang", None) or "").strip()
-        if not language:
-            fail("TXT input needs a language: pass --lang (for example --lang en)")
         epub_path = work / "source" / "book.epub"
         try:
             _, text_chapters = prepare_source(
@@ -681,7 +679,8 @@ def run(root, work, args):
                 encoding=getattr(args, "encoding", None),
                 title=getattr(args, "title", None),
                 author=getattr(args, "author", None),
-                language=language,
+                # Plain text has no dc:language, so English is the default.
+                language=language or "eng",
             )
         except PipelineError as exc:
             fail(str(exc))
@@ -829,7 +828,8 @@ def main():
                         help="split a single .txt on chapter headings (or REGEX)")
     parser.add_argument("--encoding", default=None,
                         help="TXT encoding (default: detect BOM/UTF-8, then Windows-1252)")
-    parser.add_argument("--lang", help="aeneas language code (default: from EPUB; required for TXT)")
+    parser.add_argument("--lang", help="aeneas language code "
+                        "(default: from EPUB; English for TXT)")
     parser.add_argument("--title", help="override book title")
     parser.add_argument("--author", help="override author")
     parser.add_argument("--exclude", default=DEFAULT_EXCLUDE,

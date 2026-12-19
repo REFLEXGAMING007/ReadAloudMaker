@@ -280,13 +280,8 @@ def build(options, aligner=None):
     synthetic = None
     language = None
     if source_kind == "text":
-        if not options.lang:
-            raise PipelineError(
-                "TXT input needs a language: pass --lang (for example "
-                "--lang en) or choose a language in the UI.",
-                hint="Plain text has no dc:language to inherit from an EPUB.",
-            )
-        language = language_name(options.lang)
+        # Plain text has no dc:language, so English is the default.
+        language = language_name(options.lang or "en")
         synthetic = os.path.join(work_dir, "source", "book.epub")
         epub_path, text_chapters = prepare_source(
             source,
@@ -329,7 +324,9 @@ def build(options, aligner=None):
 
         if language is None:
             language = language_name(
-                options.lang or archive.metadata.get("language")
+                options.lang
+                or archive.metadata.get("language")
+                or "en"
             )
 
         chapters = []

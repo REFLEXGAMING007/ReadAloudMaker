@@ -187,11 +187,20 @@ class TxtBuildTests(PipelineFixture):
             self.build(lang="en")
         self.assertIn("exactly one audio file", str(caught.exception))
 
-    def test_txt_requires_a_language(self):
-        self.write_chapters("Chapter One\n\nSome sentence.")
-        with self.assertRaises(PipelineError) as caught:
-            self.build()
-        self.assertIn("needs a language", str(caught.exception))
+    def test_txt_defaults_to_english(self):
+        self.write_chapters(
+            "Chapter One\n\nFirst chapter sentence. Another sentence.",
+            "Chapter Two\n\nSecond chapter sentence. One more sentence.",
+        )
+        destination = self.build()
+        validate_epub(destination)
+        with zipfile.ZipFile(destination) as archive:
+            opf = archive.read("OEBPS/content.opf").decode("utf-8")
+        self.assertIn("<dc:language>en</dc:language>", opf)
+        with open(os.path.join(self.folder, "result", "report.json"),
+                  encoding="utf-8") as handle:
+            report = json.load(handle)
+        self.assertEqual(report["language"], "English")
         self.assertFalse(os.path.exists(os.path.join(self.folder, "_qwen_work")))
 
     def test_txt_counts_must_match_audio(self):

@@ -383,15 +383,10 @@ def prepare_source(paths, destination, pattern=None, encoding=None,
                    title=None, author=None, language=None):
     """Create an EPUB 3 source from TXT files and return ``(path, chapters)``.
 
-    ``language`` must be supplied because plain text has no metadata to read
-    it from; the caller validates it against the engine's language list.
+    ``language`` defaults to English because plain text has no metadata to
+    read it from; callers may pass an engine-appropriate name or code.
     """
-    if not language:
-        raise PipelineError(
-            "TXT input needs a language: pass --lang (for example --lang en) "
-            "or choose a language in the UI.",
-            hint="Plain text has no dc:language to inherit from an EPUB.",
-        )
+    language = (language or "").strip() or "en"
     paths = [os.path.abspath(str(path)) for path in _as_paths(paths)]
     chapters = _load_chapters(paths, pattern, encoding)
     if not title:

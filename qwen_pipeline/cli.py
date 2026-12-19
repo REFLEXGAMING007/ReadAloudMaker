@@ -22,8 +22,8 @@ def build_parser():
             "  run.bat --v2 --folder . --dry-run\n"
             "  run.bat --v2 --folder . --lang en --device cuda:0\n"
             "  run.bat --v2 --folder . --exclude \"(?i)(nav|cover)\"\n"
-            "  run.bat --v2 --folder . --lang en          (folder with chapter .txt files)\n"
-            "  run.bat --v2 --folder . --lang en --split   (single book.txt with chapter headings)\n"
+            "  run.bat --v2 --folder .                   (folder of chapter .txt files; English default)\n"
+            "  run.bat --v2 --folder . --split           (single book.txt split on chapter headings)\n"
         ),
     )
     parser.add_argument(
@@ -69,7 +69,8 @@ def build_parser():
     )
     parser.add_argument(
         "--lang", default=None,
-        help="language name or code, e.g. en, eng, English (default: EPUB dc:language)",
+        help=("language name or code, e.g. en, eng, English "
+              "(default: EPUB dc:language; English for TXT or when missing)"),
     )
     parser.add_argument(
         "--exclude", default=None,

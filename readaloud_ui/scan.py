@@ -156,13 +156,16 @@ def _text_details(texts, engine, exclude, language, title, author,
     from qwen_pipeline.textbook import prepare_source
 
     result = {}
-    opf_language = language or "en"
-    if language and engine == "qwen":
+    # Plain text has no dc:language, so English is the default unless the
+    # user chose a language in the UI.
+    effective = language or ("eng" if engine == "classic" else "en")
+    opf_language = effective
+    if engine == "qwen":
         try:
             from qwen_pipeline.align import language_code
-            opf_language = language_code(language)
+            opf_language = language_code(effective)
         except Exception:
-            opf_language = language
+            opf_language = effective
 
     temp = tempfile.mkdtemp(prefix="readaloud-scan-")
     try:
@@ -183,8 +186,8 @@ def _text_details(texts, engine, exclude, language, title, author,
         result.update(details)
     finally:
         shutil.rmtree(temp, ignore_errors=True)
-    result["language"] = language
-    result["languageOk"] = bool(language) and result.get("languageOk", True)
+    result["language"] = language or ("eng" if engine == "classic" else "English")
+    result["languageOk"] = result.get("languageOk", True)
     result["title"] = title or result.get("title", "")
     result["author"] = author or result.get("author", "")
     return result
@@ -261,20 +264,10 @@ def scan_folder(folder, engine="qwen", exclude="", language="", title="",
     default_exclude = _default_exclude(engine, exclude)
 
     if use_text and texts:
-        if not language:
-            result["warnings"].append(
-                "TXT input needs a language. Set Language in Advanced settings."
-            )
-            result["languageOk"] = False
         try:
             details = _text_details(texts, engine, default_exclude, language,
                                     title, author, split, encoding)
             result.update(details)
-            # A missing language still lets us show the chapter count, but
-            # the build needs one and must not look ready.
-            if not language:
-                result["language"] = ""
-                result["languageOk"] = False
         except BaseException as exc:
             result["warnings"].append(
                 "Could not read the TXT input: %s"
