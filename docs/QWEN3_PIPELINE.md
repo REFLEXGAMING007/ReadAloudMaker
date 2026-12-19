@@ -245,7 +245,10 @@ Per-chapter timings and a JSON report are written to
 
 - Qwen3 timestamps are rounded to milliseconds by the model itself.
 - Sentence highlights use the first word's start and the last word's end, so
-  a highlight never starts late or ends early inside its sentence.
+  a highlight never starts late or ends early inside its sentence. Each clip
+  is extended to the next sentence's start (and the last one to the end of the
+  audio), so the pauses between sentences play instead of being skipped. Pauses
+  inside a sentence are already contained in its clip.
 - Windows overlap slightly (`last word end - 0.25s` starts the next pass), so
   a word at a boundary is never cut. Text chunks do not overlap, so no word is
   highlighted twice.
