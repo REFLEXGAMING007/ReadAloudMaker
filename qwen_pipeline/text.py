@@ -524,6 +524,23 @@ def ensure_positive_durations(fragments, duration=None, minimum=0.05):
         previous_end = end
 
 
+def make_clips_contiguous(fragments, duration=None):
+    """Cover the pauses between fragments so readers do not skip them.
+
+    Media Overlays play each ``<par>`` clip in turn: audio between one clip's
+    end and the next clip's start is never heard. Sentence timings stop at the
+    last word, which would drop every natural pause between sentences. Extend
+    each clip to the next fragment's start (and the final clip to the end of
+    the audio when known) so the original narration plays continuously.
+    """
+    for fragment, following in zip(fragments, fragments[1:]):
+        if following.start_time > fragment.end_time:
+            fragment.end_time = following.start_time
+    if (fragments and duration is not None
+            and duration > fragments[-1].end_time):
+        fragments[-1].end_time = float(duration)
+
+
 def fragment_at(fragments, char_offset):
     """Find the fragment containing a character offset (or the nearest one)."""
     for fragment in fragments:

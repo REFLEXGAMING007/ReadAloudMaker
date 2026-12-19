@@ -34,6 +34,7 @@ from .text import (
     analyse_document,
     assign_fragment_times,
     ensure_positive_durations,
+    make_clips_contiguous,
     map_tokens_to_text,
     normalize_stream,
     token_key,
@@ -547,6 +548,7 @@ def _align_chapter(chapter, aligner, language, options):
 
     assign_fragment_times(fragments, spans)
     ensure_positive_durations(fragments, duration=duration)
+    make_clips_contiguous(fragments, duration=duration)
 
     previous = 0.0
     drift = 0.0

@@ -9,6 +9,7 @@ from qwen_pipeline.text import (
     cover_ranges,
     counted_words,
     ensure_positive_durations,
+    make_clips_contiguous,
     map_tokens_to_text,
     normalize_stream,
     split_sentences,
@@ -175,6 +176,29 @@ class TimeAssignmentTests(unittest.TestCase):
                          [0.0, 1.0, 2.0])
         self.assertEqual([fragment.end_time for fragment in chapter.fragments],
                          [1.0, 2.0, 3.0])
+
+
+class ContiguousClipTests(unittest.TestCase):
+    def test_pauses_between_sentences_are_kept_in_the_clips(self):
+        fragments = [
+            SimpleNamespace(start_time=0.0, end_time=1.0),
+            SimpleNamespace(start_time=1.7, end_time=2.5),
+            SimpleNamespace(start_time=3.4, end_time=4.1),
+        ]
+        make_clips_contiguous(fragments, duration=4.8)
+        self.assertEqual([fragment.start_time for fragment in fragments],
+                         [0.0, 1.7, 3.4])
+        self.assertEqual([fragment.end_time for fragment in fragments],
+                         [1.7, 3.4, 4.8])
+
+    def test_missing_duration_leaves_the_last_clip_alone(self):
+        fragments = [
+            SimpleNamespace(start_time=0.0, end_time=1.0),
+            SimpleNamespace(start_time=2.0, end_time=3.0),
+        ]
+        make_clips_contiguous(fragments)
+        self.assertEqual([fragment.end_time for fragment in fragments],
+                         [2.0, 3.0])
 
 
 class PositiveDurationTests(unittest.TestCase):

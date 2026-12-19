@@ -98,6 +98,40 @@ class BuildTests(PipelineFixture):
         self.assertGreater(len(payload["fragments"]), 0)
         self.assertTrue(payload["fragments"][0]["id"])
 
+    def test_sentence_clips_include_natural_pauses(self):
+        from unittest import mock
+        from qwen_pipeline.align import Token
+
+        class GapAligner(ProportionalAligner):
+            def align_file_slice(self, path, start, duration, text, language,
+                                 sample_rate=16000):
+                tokens = super().align_file_slice(
+                    path, start, duration, text, language, sample_rate)
+                return [
+                    Token(text=token.text,
+                          start_time=token.start_time + 0.1,
+                          end_time=token.end_time - 0.1)
+                    for token in tokens
+                ]
+
+        with mock.patch("qwen_pipeline.build.probe_duration", return_value=30.0), \
+                mock.patch("qwen_pipeline.build.detect_silences", return_value=[]):
+            destination = build(self.options(), aligner=GapAligner())
+
+        with zipfile.ZipFile(destination) as archive:
+            smil = etree.fromstring(
+                archive.read("OEBPS/overlays/chapter0001.smil"))
+        namespace = {"s": "http://www.w3.org/ns/SMIL"}
+        clips = [
+            (par.find("s:audio", namespace).get("clipBegin"),
+             par.find("s:audio", namespace).get("clipEnd"))
+            for par in smil.findall(".//s:par", namespace)
+        ]
+        self.assertGreaterEqual(len(clips), 2)
+        for (_, previous_end), (next_begin, _) in zip(clips, clips[1:]):
+            self.assertEqual(previous_end, next_begin)
+        self.assertEqual(clips[-1][1], "30.000s")
+
     def test_dry_run_needs_no_model(self):
         from unittest import mock
 

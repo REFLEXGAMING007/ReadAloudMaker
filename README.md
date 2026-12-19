@@ -144,7 +144,8 @@ sync.
 - **Word-level timestamps, sentence-level highlights.** Blocks are split at
   sentence boundaries and each boundary comes from aligned words instead of a
   DTW estimate. The model card reports 32–43 ms average error depending on
-  language.
+  language. Sentence clips stay contiguous across pauses, so the natural
+  pauses between sentences are preserved when the EPUB is played.
 - **Built for long chapters.** Windowing, a 30-second safety tail and monotonic
   clamping keep a chapter aligned without letting errors accumulate.
 - **No eSpeak.** The model aligns the narration directly to the EPUB text, so
