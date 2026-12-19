@@ -407,10 +407,11 @@ Audio files found (natural sort order):
 There must be exactly one audio file per chapter.
 ```
 
-Cover, nav and toc documents are skipped automatically, as are spine documents
-with fewer than 50 characters of text. If your book has a title page or
-copyright page with real text in the spine, either remove it from the EPUB or
-exclude it with `--exclude`.
+Cover, nav and toc documents are skipped automatically, as are EPUB spine
+documents with fewer than 50 characters of text (every generated TXT chapter
+is kept, however short). If your book has a title page or copyright page with
+real text in the spine, either remove it from the EPUB or exclude it with
+`--exclude`.
 
 ---
 
