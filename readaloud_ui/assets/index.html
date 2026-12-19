@@ -41,8 +41,9 @@
   <main class="shell">
     <section class="intro">
       <h1>Turn a book into a <span class="grad">read-aloud</span> experience.</h1>
-      <p>Drop one EPUB and one audio file per chapter. Get an EPUB 3 with
-        word-accurate media overlays, ready for Thorium Reader.</p>
+      <p>Drop one EPUB or your TXT chapters and one audio file per chapter.
+        Get an EPUB 3 with word-accurate media overlays, ready for Thorium
+        Reader.</p>
     </section>
 
     <div class="grid">
@@ -76,17 +77,17 @@
               <button type="button" class="ghost accent" id="scanBtn">Scan</button>
             </div>
             <div class="dropzone" id="dropzone" tabindex="0" role="button"
-                 aria-label="Drop the EPUB and audio files here">
+                 aria-label="Drop the EPUB or TXT files and audio files here">
               <div class="drop-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 15.5v2A2.5 2.5 0 0 0 7 20h10a2.5 2.5 0 0 0 2.5-2.5v-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
               </div>
               <div class="drop-copy">
-                <strong>Drop the EPUB + chapter audio here</strong>
-                <span>or type a folder above · mp3, m4a, m4b, wav, ogg, flac, aac, opus</span>
+                <strong>Drop the EPUB or TXT + chapter audio here</strong>
+                <span>or type a folder above · txt for text books · mp3, m4a, m4b, wav, ogg, flac, aac, opus</span>
               </div>
               <button type="button" class="ghost small" id="browseBtn">Choose files</button>
               <input type="file" id="fileInput" multiple hidden
-                     accept=".epub,.mp3,.m4a,.m4b,.wav,.ogg,.flac,.aac,.opus">
+                     accept=".epub,.txt,.mp3,.m4a,.m4b,.wav,.ogg,.flac,.aac,.opus">
             </div>
             <div class="upload-status" id="uploadStatus" hidden>
               <span class="spinner"></span><span id="uploadText">Uploading…</span>
@@ -128,12 +129,23 @@
                 <div class="field">
                   <label class="field-label" for="language">Language</label>
                   <input id="language" type="text" spellcheck="false"
-                         placeholder="from the EPUB (e.g. English, eng)">
+                         placeholder="from the EPUB; required for TXT (e.g. English, eng)">
                 </div>
                 <div class="field">
                   <label class="field-label" for="exclude">Exclude documents</label>
                   <input id="exclude" type="text" spellcheck="false"
                          placeholder="regex (cover, nav, titlepage …)">
+                </div>
+              </div>
+
+              <div class="grid2">
+                <div class="field">
+                  <label class="field-label" for="title">Title <em>optional · TXT</em></label>
+                  <input id="title" type="text" placeholder="from the EPUB or TXT name">
+                </div>
+                <div class="field">
+                  <label class="field-label" for="author">Author <em>optional · TXT</em></label>
+                  <input id="author" type="text" placeholder="from the EPUB">
                 </div>
               </div>
 
@@ -186,20 +198,12 @@
                     <span><strong>torch.compile</strong><em>Faster after warm-up</em></span></label>
                   <label class="check"><input type="checkbox" id="epubcheck">
                     <span><strong>EPUBCheck</strong><em>If installed on PATH</em></span></label>
+                  <label class="check"><input type="checkbox" id="splitText">
+                    <span><strong>Split one TXT file</strong><em>By chapter headings or page breaks</em></span></label>
                 </div>
               </div>
 
               <div id="classicOptions" class="engine-options" hidden>
-                <div class="grid2">
-                  <div class="field">
-                    <label class="field-label" for="title">Title override</label>
-                    <input id="title" type="text" placeholder="from the EPUB">
-                  </div>
-                  <div class="field">
-                    <label class="field-label" for="author">Author override</label>
-                    <input id="author" type="text" placeholder="from the EPUB">
-                  </div>
-                </div>
                 <label class="check"><input type="checkbox" id="prepareOnly">
                   <span><strong>Prepare only</strong><em>Stop before alignment</em></span></label>
               </div>

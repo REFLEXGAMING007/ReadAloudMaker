@@ -28,7 +28,8 @@ from .scan import ScanError, scan_folder
 JSON_LIMIT = 2 * 1024 * 1024
 UPLOAD_LIMIT = 4 * 1024 * 1024 * 1024
 UPLOAD_EXTENSIONS = {
-    ".epub", ".mp3", ".m4a", ".m4b", ".wav", ".ogg", ".flac", ".aac", ".opus",
+    ".epub", ".txt", ".mp3", ".m4a", ".m4b", ".wav", ".ogg", ".flac",
+    ".aac", ".opus",
 }
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 ASSET_EXTENSIONS = {".html", ".css", ".js", ".svg", ".png", ".ico", ".woff2"}
@@ -281,7 +282,15 @@ class Handler(BaseHTTPRequestHandler):
             if engine not in ("qwen", "classic"):
                 raise OptionError("Unknown engine: %r" % engine)
             exclude = str(payload.get("exclude") or "")
-            return self._json(200, scan_folder(folder, engine, exclude))
+            language = str(payload.get("language") or "")
+            title = str(payload.get("title") or "")
+            author = str(payload.get("author") or "")
+            split = str(payload.get("split") or "")
+            source = str(payload.get("source") or "")
+            return self._json(200, scan_folder(
+                folder, engine, exclude, language=language, title=title,
+                author=author, split=split, source=source,
+            ))
 
         if path == "/api/jobs":
             job = self.app.create_job(self._read_json())

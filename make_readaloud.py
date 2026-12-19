@@ -37,6 +37,9 @@ from html import escape as html_escape
 from html import unescape
 from pathlib import Path
 
+from qwen_pipeline.errors import PipelineError
+from qwen_pipeline.textbook import find_text_files, prepare_source
+
 CONTAINER_NS = "urn:oasis:names:tc:opendocument:xmlns:container"
 OPF_NS = "http://www.idpf.org/2007/opf"
 DC_NS = "http://purl.org/dc/elements/1.1/"
@@ -104,7 +107,7 @@ def guess_title(html):
     return ""
 
 
-def read_epub(epub_path, exclude_regex):
+def read_epub(epub_path, exclude_regex, min_text_chars=MIN_TEXT_CHARS):
     try:
         archive = zipfile.ZipFile(epub_path)
     except zipfile.BadZipFile:
@@ -161,7 +164,7 @@ def read_epub(epub_path, exclude_regex):
             html = decode_html(raw)
             if html is None:
                 continue
-            if len(strip_tags(html)) < MIN_TEXT_CHARS:
+            if len(strip_tags(html)) < min_text_chars:
                 continue
             chapters.append({
                 "zip_name": zip_name,
@@ -620,20 +623,82 @@ def find_epub(root):
 # Main
 # ---------------------------------------------------------------------------
 
-def run(root, work, args):
+def _select_source(root, args):
+    """Return ``(kind, value)`` where kind is ``epub`` or ``text``."""
     if args.epub:
         epub_path = Path(args.epub)
         if not epub_path.is_absolute():
             epub_path = root / epub_path
-        epub_path = epub_path.resolve()
+        return "epub", epub_path.resolve()
+
+    txts = list(getattr(args, "txt", None) or [])
+    if txts:
+        paths = []
+        for item in txts:
+            path = Path(item)
+            if not path.is_absolute():
+                path = root / path
+            if not path.is_file():
+                fail("TXT file not found: " + str(path))
+            paths.append(path.resolve())
+        paths.sort(key=natural_key)
+        return "text", paths
+
+    text_dir = getattr(args, "text_dir", None)
+    if text_dir:
+        directory = Path(text_dir)
+        if not directory.is_absolute():
+            directory = root / directory
+        if not directory.is_dir():
+            fail("text folder not found: " + str(directory))
+        paths = [Path(item) for item in find_text_files(str(directory))]
+        if not paths:
+            fail("no .txt files found in:\n  " + str(directory))
+        return "text", paths
+
+    epubs = [p for p in root.iterdir()
+             if p.is_file() and p.suffix.lower() == ".epub"]
+    if epubs:
+        return "epub", find_epub(root)
+    paths = [Path(item) for item in find_text_files(str(root))]
+    if paths:
+        return "text", paths
+    fail("no .epub or .txt file found in:\n  " + str(root))
+
+
+def run(root, work, args):
+    source_kind, source = _select_source(root, args)
+    if source_kind == "text":
+        language = (getattr(args, "lang", None) or "").strip()
+        if not language:
+            fail("TXT input needs a language: pass --lang (for example --lang en)")
+        epub_path = work / "source" / "book.epub"
+        try:
+            _, text_chapters = prepare_source(
+                source,
+                str(epub_path),
+                pattern=getattr(args, "split", None),
+                encoding=getattr(args, "encoding", None),
+                title=getattr(args, "title", None),
+                author=getattr(args, "author", None),
+                language=language,
+            )
+        except PipelineError as exc:
+            fail(str(exc))
+        log("source:  %d TXT file(s) -> %d chapter(s)" % (len(source), len(text_chapters)))
     else:
-        epub_path = find_epub(root)
+        epub_path = source
     audio_files = find_audio_files(root)
     if not audio_files:
         fail("no audio files found in:\n  " + str(root) +
              "\nSupported: " + ", ".join(AUDIO_EXTS))
 
-    chapters, epub_meta, cover = read_epub(epub_path, args.exclude)
+    # Every generated TXT chapter is intentional content, including a short
+    # front-matter block, so the cover-page length heuristic is skipped.
+    chapters, epub_meta, cover = read_epub(
+        epub_path, args.exclude,
+        min_text_chars=1 if source_kind == "text" else MIN_TEXT_CHARS,
+    )
 
     log("EPUB:    " + epub_path.name)
     log("chapters: %d   audio files: %d" % (len(chapters), len(audio_files)))
@@ -755,7 +820,16 @@ def main():
                         help="folder containing the EPUB and audio files "
                              "(default: this script's folder)")
     parser.add_argument("--epub", help="explicit path to the EPUB")
-    parser.add_argument("--lang", help="aeneas language code (default: from EPUB)")
+    parser.add_argument("--txt", action="append", default=None, metavar="PATH",
+                        help="TXT file to use as a chapter (repeatable)")
+    parser.add_argument("--text-dir", default=None,
+                        help="folder holding the chapter .txt files")
+    parser.add_argument("--split", nargs="?", const="auto", default=None,
+                        metavar="REGEX",
+                        help="split a single .txt on chapter headings (or REGEX)")
+    parser.add_argument("--encoding", default=None,
+                        help="TXT encoding (default: detect BOM/UTF-8, then Windows-1252)")
+    parser.add_argument("--lang", help="aeneas language code (default: from EPUB; required for TXT)")
     parser.add_argument("--title", help="override book title")
     parser.add_argument("--author", help="override author")
     parser.add_argument("--exclude", default=DEFAULT_EXCLUDE,

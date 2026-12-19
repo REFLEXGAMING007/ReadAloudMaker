@@ -2,9 +2,9 @@
 
 <h1>ReadAloudMaker</h1>
 
-<p><strong>Turn an EPUB and one audio file per chapter into a polished read-aloud book.</strong></p>
+<p><strong>Turn an EPUB or a TXT book and one audio file per chapter into a polished read-aloud book.</strong></p>
 
-<p>One EPUB + chapter audio &rarr; <strong>EPUB 3 with Media Overlays</strong>, the format where
+<p>One EPUB or chapter TXT files + chapter audio &rarr; <strong>EPUB 3 with Media Overlays</strong>, the format where
 the text highlights as the narration plays. Everything runs on your computer.</p>
 
 <p>
@@ -53,6 +53,7 @@ engine, press **Build EPUB**, and download `output/<book title>_readaloud.epub`.
 |---|---|
 | **Local and private** | A small web UI served from this repository. No accounts, no cloud upload, no Docker. |
 | **Two alignment engines** | Keep the battle-tested **aeneas + syncabook** pipeline, or switch to **Qwen3-ForcedAligner** for word-level timing. |
+| **EPUB or TXT input** | Use an existing EPUB, or plain `.txt` chapters. A single `.txt` can be split on chapter headings or page breaks. |
 | **Picks the best GPU** | `auto` ranks every CUDA card by compute capability and free VRAM. The UI lists them all, and the build log says which one ran. |
 | **Validated output** | The finished EPUB is checked before you get a success message: OPF, media overlays, every SMIL target and MP3 reference must resolve. |
 
@@ -74,6 +75,10 @@ engine, press **Build EPUB**, and download `output/<book title>_readaloud.epub`.
 ```
 
 - Reads the EPUB spine, so chapters are used in the book's real order.
+- Accepts plain text too: several `.txt` files become one chapter each, or a
+  single `.txt` is one chapter / split on chapter headings or form feeds. A
+  minimal EPUB 3 wrapper is generated first, so the output is still a normal
+  read-aloud EPUB 3.
 - Adds `id="f000001"`-style IDs to every spoken block (headings, paragraphs,
   status-box titles, scene dividers).
 - Pairs audio files with chapters by **natural sort order** (`2` before `10`).
@@ -89,8 +94,8 @@ engine, press **Build EPUB**, and download `output/<book title>_readaloud.epub`.
   real MP3.
 - **No Docker**, no afaligner, no manual project folder. One command.
 
-Works with any text-based EPUB whose chapter count matches the audio count.
-It does not split a single full-book audiobook into chapters — see
+Works with any text-based EPUB, or with `.txt` files (UTF-8 / UTF-16 / Windows-1252), whose chapter count matches the audio count.
+TXT input needs a language (`--lang` or the UI Language field) because plain text has no metadata. It does not split a single full-book audiobook into chapters - see
 [Limitations](#limitations).
 
 ---
@@ -252,7 +257,7 @@ syncabook -h
        chapter 03.mp3
    ```
 
-   - Exactly **one** `.epub`.
+   - Exactly **one** `.epub`, **or** one or more `.txt` chapter files. With both present, the EPUB wins; remove it to build from TXT.
    - Exactly **one audio file per chapter**.
    - Supported audio: `mp3`, `m4a`, `m4b`, `wav`, `ogg`, `flac`, `aac`, `opus`.
 
@@ -347,9 +352,9 @@ and never leaves this computer.
 - **Device picker** lists every detected GPU and remembers your choice. `auto`
   picks the best card instead of blindly using `cuda:0`; the build log prints
   the exact index it loaded.
-- **Scan** reads the EPUB spine and lists the chapter count, sentence count and
+- **Scan** reads the EPUB spine (or the TXT chapters) and lists the chapter count, sentence count and
   audio files before anything is built, and warns when the counts do not match.
-- **Drag and drop** copies the EPUB and audio into a temporary folder
+- **Drag and drop** copies the EPUB or TXT files and audio into a temporary folder
   (`%TEMP%\readaloud-ui-…`) and points the build at it. Nothing is written next
   to your original files.
 - **Progress** is a ring plus four stages (prepare → align → package →
@@ -375,7 +380,20 @@ Chapter 2.mp3   ->  EPUB chapter 2
 Chapter 10.mp3  ->  EPUB chapter 10   (not before chapter 2)
 ```
 
-Names are only used for sorting. If the counts differ, the tool stops **before
+Names are only used for sorting. For TXT input the rule is the same:
+
+- **Several `.txt` files** — each file is one chapter, sorted naturally by file
+  name and paired with the sorted audio files.
+- **One `.txt` file** — one chapter by default, so it needs exactly one audio
+  file. Enable **Split one TXT file** in the UI advanced settings (or pass
+  `--split` on the command line) to split it on lines starting with
+  `Chapter 1`, `CHAPTER IV`, `Part 2`, `Book One`, etc., or on form feeds.
+  The heading line stays in the chapter text, so it can be narrated.
+- Text before the first heading becomes its own chapter (front matter), so it
+  also needs audio or should be removed from the file.
+- TXT input needs a language: set it in the UI or pass `--lang en`.
+
+If the counts differ, the tool stops **before
 doing any work** and prints both lists:
 
 ```text
@@ -434,9 +452,13 @@ run.bat --v1 --title "My Book" --author "Author Name"
 
 | Option | Meaning |
 |---|---|
-| `--folder PATH` | Folder with the EPUB and audio (default: the script's folder). |
+| `--folder PATH` | Folder with the EPUB or TXT files and audio (default: the script's folder). |
 | `--epub PATH` | Use a specific EPUB (relative paths are resolved inside `--folder`). |
-| `--lang CODE` | aeneas language (`eng`, `deu`, `fra`, …). Default: from the EPUB's `dc:language`, falling back to `eng`. |
+| `--txt PATH` | Use a specific TXT file as a chapter (repeatable; relative to `--folder`). |
+| `--text-dir PATH` | Read the chapter `.txt` files from another folder. |
+| `--split [REGEX]` | Split a single `.txt` into chapters on lines matching `REGEX` (no value: common chapter headings, then form feeds). |
+| `--encoding NAME` | TXT encoding (default: detect BOM/UTF-8, fall back to Windows-1252). |
+| `--lang CODE` | aeneas language (`eng`, `deu`, `fra`, …). Default: from the EPUB's `dc:language`, falling back to `eng`. Required for TXT input. |
 | `--title TEXT` | Override the book title. |
 | `--author TEXT` | Override the author. |
 | `--exclude REGEX` | Skip spine documents whose path matches this regex. Default skips `cover`, `nav`, `toc`. |
@@ -514,7 +536,8 @@ On success the folder is deleted (unless `--keep-work` is given).
 
 | Symptom | Fix |
 |---|---|
-| `no .epub file found` | Put exactly one `.epub` in the folder, or pass `--epub`. |
+| `no .epub file found` | Put exactly one `.epub` in the folder, or pass `--epub`, or put `.txt` chapters in the folder instead. |
+| `TXT input needs a language` | Plain text has no metadata: pass `--lang en` (or your language) or set Language in the UI. |
 | `more than one .epub found` | Keep only the book you want, or pass `--epub`. |
 | `There must be exactly one audio file per chapter` | Read the two printed lists. Rename, move or add the audio so the counts match. |
 | `alignment failed on chapter N` | The audio for that chapter does not match its text, is silent, or the language is wrong. Check the order, then try `--lang eng`/`deu`/… |
@@ -544,7 +567,7 @@ tool (venv, pyenv, or `py -3.9`).
 - **One audio file per chapter.** A single full-book MP3 is not split
   automatically. Cut it at chapter boundaries first (for example with
   `ffmpeg -ss <start> -to <end> -i full.mp3 -c copy chapter01.mp3`).
-- **Text-based EPUBs only.** No OCR, no PDF input.
+- **Text-based EPUBs or TXT files only.** No OCR, no PDF or MOBI input. TXT output has no cover, styles or images because the format carries none; it is a clean, plain EPUB 3.
 - **Audio must actually match the text.** The tool aligns; it cannot invent
   narration for missing or reordered chapters.
 - **Windows is the best-tested platform.** The Python pipeline is

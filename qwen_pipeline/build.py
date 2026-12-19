@@ -8,7 +8,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass, field
 
-from .align import ProportionalAligner, QwenAligner, language_name
+from .align import ProportionalAligner, QwenAligner, language_code, language_name
 from .chunk import (
     HARD_LIMIT_SECONDS,
     detect_silences,
@@ -19,9 +19,11 @@ from .epub import (
     EpubArchive,
     find_audio_files,
     find_epub_file,
+    natural_key,
     write_epub,
 )
 from .errors import PipelineError
+from .textbook import find_text_files, prepare_source
 from .overlay import (
     Overlay,
     apply_overlays,
@@ -50,6 +52,12 @@ class BuildOptions:
     folder: str
     epub: str = None
     audio_dir: str = None
+    txt: object = None
+    text_dir: str = None
+    split: str = None
+    encoding: str = None
+    title: str = None
+    author: str = None
     out: str = None
     lang: str = None
     exclude: str = DEFAULT_EXCLUDE
@@ -110,7 +118,7 @@ def _resolve_audio(input_path, folder):
 
 
 def _format_chapter_list(chapters, audio_paths):
-    lines = ["Chapter documents found in the EPUB (spine order):"]
+    lines = ["Chapter documents in the source (spine order):"]
     for index, document in enumerate(chapters, start=1):
         lines.append("  %2d. %s" % (index, document.href))
     lines.append("")
@@ -212,19 +220,91 @@ def _write_json(path, payload):
         json.dump(payload, handle, ensure_ascii=False, indent=2)
 
 
+def _select_source(options, folder):
+    """Return ``("epub", path)`` or ``("text", [paths])`` for this build."""
+    if options.epub:
+        path = options.epub
+        if not os.path.isabs(path):
+            candidate = os.path.join(folder, path)
+            path = candidate if os.path.exists(candidate) else path
+        return "epub", path
+
+    explicit = list(options.txt or [])
+    if explicit:
+        paths = []
+        for item in explicit:
+            path = item if os.path.isabs(item) else os.path.join(folder, item)
+            if not os.path.isfile(path):
+                raise PipelineError("TXT file not found: " + path)
+            paths.append(os.path.abspath(path))
+        paths.sort(key=lambda value: natural_key(os.path.basename(value)))
+        return "text", paths
+
+    if options.text_dir:
+        directory = options.text_dir
+        if not os.path.isabs(directory):
+            directory = os.path.join(folder, directory)
+        if not os.path.isdir(directory):
+            raise PipelineError("text folder not found: " + directory)
+        paths = find_text_files(directory)
+        if not paths:
+            raise PipelineError("no .txt files found in " + directory)
+        return "text", paths
+
+    has_epub = any(
+        name.lower().endswith(".epub")
+        and os.path.isfile(os.path.join(folder, name))
+        for name in os.listdir(folder)
+    )
+    if has_epub:
+        return "epub", find_epub_file(folder)
+    paths = find_text_files(folder)
+    if paths:
+        return "text", paths
+    raise PipelineError(
+        "no .epub or .txt file found in %s\n"
+        "Put one EPUB or your chapter .txt files in this folder." % folder
+    )
+
+
 def build(options, aligner=None):
     folder = os.path.abspath(options.folder)
     if not os.path.isdir(folder):
         raise PipelineError("folder not found: " + folder)
     work_dir = os.path.join(folder, WORK_DIR)
-    epub_path = options.epub or find_epub_file(folder)
-    if not os.path.isabs(epub_path):
-        candidate = os.path.join(folder, epub_path)
-        epub_path = candidate if os.path.exists(candidate) else epub_path
+    source_kind, source = _select_source(options, folder)
     audio_dir = options.audio_dir or folder
     if not os.path.isabs(audio_dir):
         audio_dir = os.path.join(folder, audio_dir)
 
+    synthetic = None
+    language = None
+    if source_kind == "text":
+        if not options.lang:
+            raise PipelineError(
+                "TXT input needs a language: pass --lang (for example "
+                "--lang en) or choose a language in the UI.",
+                hint="Plain text has no dc:language to inherit from an EPUB.",
+            )
+        language = language_name(options.lang)
+        synthetic = os.path.join(work_dir, "source", "book.epub")
+        epub_path, text_chapters = prepare_source(
+            source,
+            synthetic,
+            pattern=options.split,
+            encoding=options.encoding,
+            title=options.title,
+            author=options.author,
+            language=language_code(language),
+        )
+        log(
+            "source:   %d TXT file(s) -> %d chapter(s)"
+            % (len(source), len(text_chapters))
+        )
+    else:
+        epub_path = source
+
+    result = None
     archive = EpubArchive(epub_path)
     try:
         if not archive.is_epub3():
@@ -247,7 +327,10 @@ def build(options, aligner=None):
         if len(documents) != len(audio_paths):
             raise PipelineError(_format_chapter_list(documents, audio_paths))
 
-        language = language_name(options.lang or archive.metadata.get("language"))
+        if language is None:
+            language = language_name(
+                options.lang or archive.metadata.get("language")
+            )
 
         chapters = []
         for index, document in enumerate(documents, start=1):
@@ -314,10 +397,15 @@ def build(options, aligner=None):
                 )
             )
 
-        return _package(archive, chapters, epub_path, folder, work_dir,
-                        options, language)
+        result = _package(archive, chapters, epub_path, folder, work_dir,
+                          options, language)
+        return result
     finally:
         archive.close()
+        # Keep the work folder for inspection when the build fails, when a
+        # dry run wrote its plan there, or when --keep-work was requested.
+        if result is not None and not options.keep_work:
+            shutil.rmtree(work_dir, ignore_errors=True)
 
 
 def _align_with_growth(aligner, audio_path, start, end, piece, language,
@@ -584,9 +672,6 @@ def _package(archive, chapters, epub_path, folder, work_dir, options, language):
     }
     _write_json(os.path.join(work_dir, "report.json"), payload)
     _write_json(os.path.join(output_dir, "report.json"), payload)
-
-    if not options.keep_work:
-        shutil.rmtree(work_dir, ignore_errors=True)
 
     log("DONE: " + destination)
     return destination

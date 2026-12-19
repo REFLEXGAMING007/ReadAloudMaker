@@ -658,6 +658,93 @@ class PrepareOnlyTests(unittest.TestCase):
                 quietly(m.run, root, root / m.WORK_DIR_NAME,
                         prepare_args())
 
+    # -- TXT input ---------------------------------------------------------
+    def make_text_book(self, folder, texts, audio=2, single=False):
+        root = Path(folder)
+        if single:
+            (root / "book.txt").write_text(texts[0], encoding="utf-8")
+        else:
+            for index, text in enumerate(texts, start=1):
+                (root / ("chapter%02d.txt" % index)).write_text(
+                    text, encoding="utf-8")
+        for index in range(1, audio + 1):
+            (root / ("Chapter %02d.mp3" % index)).write_bytes(
+                b"ID3 %d" % index)
+        return root
+
+    @staticmethod
+    def long_text(number):
+        return ("Chapter %d\n\n%s" % (
+            number,
+            "This chapter has enough words for the classic reader. " * 3,
+        ))
+
+    def test_txt_chapter_files_prepare(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = self.make_text_book(
+                folder,
+                [self.long_text(1), self.long_text(2)],
+            )
+            work = root / m.WORK_DIR_NAME
+            with mock.patch.object(m, "check_engine", return_value=None):
+                _, output = quietly(
+                    m.run, root, work, prepare_args(lang="eng"))
+            self.assertIn("source:  2 TXT file(s) -> 2 chapter(s)", output)
+            self.assertIn("chapters: 2   audio files: 2", output)
+            self.assertTrue((work / "sync_text" / "chapter0001.xhtml").exists())
+            self.assertTrue((work / "sync_text" / "chapter0002.xhtml").exists())
+            self.assertTrue((work / "audio" / "chapter0001.mp3").exists())
+            metadata = json.loads((work / "metadata.json").read_text(
+                encoding="utf-8"))
+            self.assertNotEqual(metadata["title"], "")
+            self.assertIn("enough words", (
+                work / "sync_text" / "chapter0001.xhtml").read_text(
+                    encoding="utf-8"))
+
+    def test_txt_short_chapter_is_not_skipped_as_cover(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = self.make_text_book(
+                folder, ["Short preface.", self.long_text(1)])
+            work = root / m.WORK_DIR_NAME
+            with mock.patch.object(m, "check_engine", return_value=None):
+                _, output = quietly(
+                    m.run, root, work, prepare_args(lang="eng"))
+            self.assertIn("chapters: 2   audio files: 2", output)
+            self.assertTrue((work / "sync_text" / "chapter0002.xhtml").exists())
+
+    def test_single_txt_split_prepares_chapters(self):
+        with tempfile.TemporaryDirectory() as folder:
+            text = self.long_text(1) + "\n\n" + self.long_text(2)
+            root = self.make_text_book(folder, [text], single=True)
+            work = root / m.WORK_DIR_NAME
+            with mock.patch.object(m, "check_engine", return_value=None):
+                _, output = quietly(
+                    m.run, root, work,
+                    prepare_args(lang="eng", title="Split Classic",
+                                 split="auto"))
+            self.assertIn("source:  1 TXT file(s) -> 2 chapter(s)", output)
+            metadata = json.loads((work / "metadata.json").read_text(
+                encoding="utf-8"))
+            self.assertEqual(metadata["title"], "Split Classic")
+
+    def test_txt_needs_language(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = self.make_text_book(folder, [self.long_text(1)])
+            with self.assertRaises(SystemExit) as ctx:
+                quietly(m.run, root, root / m.WORK_DIR_NAME,
+                        prepare_args())
+            self.assertIn("needs a language", str(ctx.exception))
+            self.assertFalse((root / m.WORK_DIR_NAME).exists())
+
+    def test_txt_chapter_count_must_match_audio(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = self.make_text_book(folder, [self.long_text(1)])
+            with self.assertRaises(SystemExit) as ctx:
+                quietly(m.run, root, root / m.WORK_DIR_NAME,
+                        prepare_args(lang="eng"))
+            message = str(ctx.exception)
+            self.assertIn("There must be exactly one audio file", message)
+
 
 if __name__ == "__main__":
     unittest.main()

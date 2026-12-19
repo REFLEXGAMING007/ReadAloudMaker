@@ -120,6 +120,39 @@ class CommandTests(unittest.TestCase):
         command, _ = build_command(QWEN_ENGINE, options)
         self.assertIn("--dry-run", command)
 
+    def test_txt_options_are_forwarded_for_both_engines(self):
+        payload = {
+            "folder": self.folder,
+            "split": "auto",
+            "encoding": "cp1252",
+            "title": "TXT Book",
+            "author": "Writer",
+        }
+        for key, engine in (("qwen", QWEN_ENGINE), ("classic", CLASSIC_ENGINE)):
+            options = normalize_options(payload, key)
+            self.assertEqual(options["split"], "auto")
+            self.assertEqual(options["encoding"], "cp1252")
+            self.assertEqual(options["title"], "TXT Book")
+            self.assertEqual(options["author"], "Writer")
+            command, _ = build_command(engine, options)
+            self.assertEqual(command.count("--split"), 1)
+            self.assertIn("--encoding", command)
+            self.assertIn("cp1252", command)
+            self.assertIn("--title", command)
+            self.assertIn("--author", command)
+
+    def test_custom_split_pattern_is_forwarded(self):
+        pattern = r"^Chapter\s+\d+"
+        options = normalize_options(
+            {"folder": self.folder, "split": pattern}, "qwen")
+        command, _ = build_command(QWEN_ENGINE, options)
+        index = command.index("--split")
+        self.assertEqual(command[index + 1], pattern)
+
+    def test_invalid_split_pattern_is_rejected(self):
+        with self.assertRaises(OptionError):
+            normalize_options({"folder": self.folder, "split": "("}, "qwen")
+
 
 class JobLifecycleTests(unittest.TestCase):
     def setUp(self):

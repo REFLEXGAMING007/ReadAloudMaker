@@ -132,5 +132,120 @@ class BuildTests(PipelineFixture):
                 build(self.options(exclude=""), aligner=ProportionalAligner())
 
 
+class TxtBuildTests(PipelineFixture):
+    def write_chapters(self, *texts, remove_epub=True):
+        if remove_epub:
+            os.remove(self.epub)
+        for index, text in enumerate(texts, start=1):
+            path = os.path.join(self.folder, "chapter%02d.txt" % index)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+
+    def test_multiple_txt_files_end_to_end(self):
+        self.write_chapters(
+            "Chapter One\n\nFirst chapter sentence. Another sentence follows.",
+            "Chapter Two\n\nSecond chapter sentence. It has two sentences too.",
+        )
+        destination = self.build(lang="en", title="TXT Book", author="Writer")
+        self.assertTrue(destination.endswith("TXT_Book_readaloud.epub"))
+        validate_epub(destination)
+        with zipfile.ZipFile(destination) as archive:
+            first = archive.read("OEBPS/chapter0001.xhtml").decode("utf-8")
+            self.assertIn("First chapter sentence.", first)
+            self.assertIn("OEBPS/audio/chapter0001.mp3", archive.namelist())
+            self.assertIn("OEBPS/overlays/chapter0002.smil", archive.namelist())
+        with open(os.path.join(self.folder, "result", "report.json"),
+                  encoding="utf-8") as handle:
+            report = json.load(handle)
+        self.assertEqual(report["book"], "TXT Book")
+        self.assertEqual(report["language"], "English")
+        self.assertEqual(len(report["chapters"]), 2)
+        self.assertEqual(report["chapters"][0]["coverage"], 1.0)
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "_qwen_work")))
+
+    def test_single_txt_can_be_split_into_chapters(self):
+        self.write_chapters(
+            "Preface.\n\nChapter 1\n\nFirst chapter words.\n\n"
+            "Chapter 2\n\nSecond chapter words.\n"
+        )
+        with open(os.path.join(self.folder, "chapter03.mp3"), "wb") as handle:
+            handle.write(b"ID3fake-audio-3" * 8)
+        destination = self.build(lang="en", split="auto", title="Split Book")
+        validate_epub(destination)
+        with open(os.path.join(self.folder, "result", "report.json"),
+                  encoding="utf-8") as handle:
+            report = json.load(handle)
+        self.assertEqual(len(report["chapters"]), 3)
+        self.assertTrue(all(item["coverage"] == 1.0 for item in report["chapters"]))
+
+    def test_single_txt_without_split_is_one_chapter(self):
+        self.write_chapters(
+            "Chapter 1\n\nFirst chapter words.\n\n"
+            "Chapter 2\n\nSecond chapter words.\n"
+        )
+        with self.assertRaises(PipelineError) as caught:
+            self.build(lang="en")
+        self.assertIn("exactly one audio file", str(caught.exception))
+
+    def test_txt_requires_a_language(self):
+        self.write_chapters("Chapter One\n\nSome sentence.")
+        with self.assertRaises(PipelineError) as caught:
+            self.build()
+        self.assertIn("needs a language", str(caught.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.folder, "_qwen_work")))
+
+    def test_txt_counts_must_match_audio(self):
+        self.write_chapters("Chapter One\n\nSome sentence.")
+        with self.assertRaises(PipelineError) as caught:
+            self.build(lang="en")
+        message = str(caught.exception)
+        self.assertIn("Chapter documents in the source", message)
+        self.assertIn("exactly one audio file", message)
+
+    def test_epub_wins_when_both_epub_and_txt_exist(self):
+        self.write_chapters(
+            "Text chapter one.\n\nA second sentence.",
+            "Text chapter two.\n\nAnother sentence.",
+            remove_epub=False,
+        )
+        self.build()
+        with open(os.path.join(self.folder, "result", "report.json"),
+                  encoding="utf-8") as handle:
+            report = json.load(handle)
+        self.assertEqual(report["book"], "Test Book")
+
+    def test_explicit_txt_option_uses_txt_even_with_epub(self):
+        self.write_chapters(
+            "Text chapter one.\n\nA second sentence.",
+            "Text chapter two.\n\nAnother sentence.",
+            remove_epub=False,
+        )
+        txt_paths = [os.path.join(self.folder, "chapter%02d.txt" % index)
+                     for index in (1, 2)]
+        destination = self.build(lang="en", title="From TXT", txt=txt_paths)
+        with zipfile.ZipFile(destination) as archive:
+            first = archive.read("OEBPS/chapter0001.xhtml").decode("utf-8")
+        self.assertIn("Text chapter one.", first)
+
+    def test_keep_work_keeps_generated_source_epub(self):
+        self.write_chapters(
+            "Chapter One\n\nFirst chapter sentence.",
+            "Chapter Two\n\nSecond chapter sentence.",
+        )
+        self.build(lang="en", keep_work=True)
+        source = os.path.join(self.folder, "_qwen_work", "source", "book.epub")
+        self.assertTrue(os.path.isfile(source))
+
+    def test_txt_input_uses_utf8_and_escapes_markup(self):
+        self.write_chapters(
+            "Chapter One\n\nCaf\u00e9 & <b>not markup</b>.",
+            "Chapter Two\n\nSecond chapter sentence.",
+        )
+        destination = self.build(lang="English")
+        with zipfile.ZipFile(destination) as archive:
+            first = archive.read("OEBPS/chapter0001.xhtml").decode("utf-8")
+        self.assertIn("Caf\u00e9 &amp; &lt;b&gt;not markup&lt;/b&gt;.", first)
+
+
 if __name__ == "__main__":
     unittest.main()
