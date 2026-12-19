@@ -209,15 +209,27 @@ class UiServerTests(unittest.TestCase):
         self.assertTrue(payload["ready"])
         self.assertEqual(payload["warnings"], [])
 
-    def test_scan_txt_needs_language(self):
+    def test_scan_txt_defaults_to_english(self):
         folder = self._text_folder([self.TEXT_ONE, self.TEXT_TWO])
         status, payload = self.json_request(
             "POST", "/api/scan",
             body={"folder": folder, "engine": "qwen"})
         self.assertEqual(status, 200)
         self.assertEqual(payload["chapters"], 2)
-        self.assertFalse(payload["ready"])
-        self.assertTrue(any("language" in warning for warning in payload["warnings"]))
+        self.assertEqual(payload["language"], "English")
+        self.assertTrue(payload["languageOk"])
+        self.assertTrue(payload["ready"])
+        self.assertEqual(payload["warnings"], [])
+
+    def test_scan_classic_txt_defaults_to_english(self):
+        folder = self._text_folder([self.TEXT_ONE, self.TEXT_TWO])
+        status, payload = self.json_request(
+            "POST", "/api/scan",
+            body={"folder": folder, "engine": "classic"})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["language"], "eng")
+        self.assertTrue(payload["ready"])
+        self.assertEqual(payload["warnings"], [])
 
     def test_scan_single_txt_with_split(self):
         folder = self._text_folder(

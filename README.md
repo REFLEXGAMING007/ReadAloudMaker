@@ -95,7 +95,7 @@ engine, press **Build EPUB**, and download `output/<book title>_readaloud.epub`.
 - **No Docker**, no afaligner, no manual project folder. One command.
 
 Works with any text-based EPUB, or with `.txt` files (UTF-8 / UTF-16 / Windows-1252), whose chapter count matches the audio count.
-TXT input needs a language (`--lang` or the UI Language field) because plain text has no metadata. It does not split a single full-book audiobook into chapters - see
+TXT input defaults to English (`--lang` or the UI Language field overrides it) because plain text has no metadata. It does not split a single full-book audiobook into chapters - see
 [Limitations](#limitations).
 
 ---
@@ -391,7 +391,7 @@ Names are only used for sorting. For TXT input the rule is the same:
   The heading line stays in the chapter text, so it can be narrated.
 - Text before the first heading becomes its own chapter (front matter), so it
   also needs audio or should be removed from the file.
-- TXT input needs a language: set it in the UI or pass `--lang en`.
+- TXT input defaults to English; set Language in the UI or pass `--lang` to use another language.
 
 If the counts differ, the tool stops **before
 doing any work** and prints both lists:
@@ -459,7 +459,7 @@ run.bat --v1 --title "My Book" --author "Author Name"
 | `--text-dir PATH` | Read the chapter `.txt` files from another folder. |
 | `--split [REGEX]` | Split a single `.txt` into chapters on lines matching `REGEX` (no value: common chapter headings, then form feeds). |
 | `--encoding NAME` | TXT encoding (default: detect BOM/UTF-8, fall back to Windows-1252). |
-| `--lang CODE` | aeneas language (`eng`, `deu`, `fra`, …). Default: from the EPUB's `dc:language`, falling back to `eng`. Required for TXT input. |
+| `--lang CODE` | aeneas language (`eng`, `deu`, `fra`, …). Default: from the EPUB's `dc:language`; English for TXT or when the EPUB has none. |
 | `--title TEXT` | Override the book title. |
 | `--author TEXT` | Override the author. |
 | `--exclude REGEX` | Skip spine documents whose path matches this regex. Default skips `cover`, `nav`, `toc`. |
@@ -469,8 +469,9 @@ run.bat --v1 --title "My Book" --author "Author Name"
 | `-h`, `--help` | Full help. |
 
 Language codes are passed to aeneas, so any language eSpeak NG supports works.
-If the EPUB has no `dc:language`, or the narration is in another language,
-**set `--lang` explicitly** — alignment quality depends on it.
+English is assumed for TXT input or when the EPUB has no `dc:language`. If the
+narration is in another language, **set `--lang` explicitly** — alignment
+quality depends on it.
 
 ---
 
@@ -538,7 +539,6 @@ On success the folder is deleted (unless `--keep-work` is given).
 | Symptom | Fix |
 |---|---|
 | `no .epub file found` | Put exactly one `.epub` in the folder, or pass `--epub`, or put `.txt` chapters in the folder instead. |
-| `TXT input needs a language` | Plain text has no metadata: pass `--lang en` (or your language) or set Language in the UI. |
 | `more than one .epub found` | Keep only the book you want, or pass `--epub`. |
 | `There must be exactly one audio file per chapter` | Read the two printed lists. Rename, move or add the audio so the counts match. |
 | `alignment failed on chapter N` | The audio for that chapter does not match its text, is silent, or the language is wrong. Check the order, then try `--lang eng`/`deu`/… |

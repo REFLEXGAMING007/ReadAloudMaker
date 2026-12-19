@@ -727,14 +727,17 @@ class PrepareOnlyTests(unittest.TestCase):
                 encoding="utf-8"))
             self.assertEqual(metadata["title"], "Split Classic")
 
-    def test_txt_needs_language(self):
+    def test_txt_defaults_to_english(self):
         with tempfile.TemporaryDirectory() as folder:
-            root = self.make_text_book(folder, [self.long_text(1)])
-            with self.assertRaises(SystemExit) as ctx:
-                quietly(m.run, root, root / m.WORK_DIR_NAME,
-                        prepare_args())
-            self.assertIn("needs a language", str(ctx.exception))
-            self.assertFalse((root / m.WORK_DIR_NAME).exists())
+            root = self.make_text_book(
+                folder, [self.long_text(1)], audio=1)
+            work = root / m.WORK_DIR_NAME
+            with mock.patch.object(m, "check_engine", return_value=None):
+                _, output = quietly(
+                    m.run, root, work, prepare_args())
+            self.assertIn("source:  1 TXT file(s) -> 1 chapter(s)", output)
+            self.assertIn("chapters: 1   audio files: 1", output)
+            self.assertTrue((work / "sync_text" / "chapter0001.xhtml").exists())
 
     def test_txt_chapter_count_must_match_audio(self):
         with tempfile.TemporaryDirectory() as folder:

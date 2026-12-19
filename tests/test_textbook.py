@@ -198,11 +198,12 @@ class SourceEpubTests(unittest.TestCase):
             opf = archive.read("OEBPS/content.opf").decode("utf-8")
             self.assertIn("A &amp; B", opf)
 
-    def test_language_is_required(self):
+    def test_language_defaults_to_english(self):
         one = self.write("only.txt", "Some text.")
-        with self.assertRaises(PipelineError) as caught:
-            prepare_source([one], os.path.join(self.folder, "source.epub"))
-        self.assertIn("needs a language", str(caught.exception))
+        destination = os.path.join(self.folder, "source.epub")
+        prepare_source([one], destination)
+        with EpubArchive(destination) as epub:
+            self.assertEqual(epub.metadata["language"], "en")
 
     def test_empty_file_is_rejected(self):
         one = self.write("only.txt", " \n\n")
