@@ -22,15 +22,42 @@ def build_parser():
             "  run.bat --v2 --folder . --dry-run\n"
             "  run.bat --v2 --folder . --lang en --device cuda:0\n"
             "  run.bat --v2 --folder . --exclude \"(?i)(nav|cover)\"\n"
+            "  run.bat --v2 --folder . --lang en          (folder with chapter .txt files)\n"
+            "  run.bat --v2 --folder . --lang en --split   (single book.txt with chapter headings)\n"
         ),
     )
     parser.add_argument(
         "--folder", default=".",
-        help="folder holding the EPUB and the per-chapter audio (default: .)",
+        help="folder holding the EPUB or TXT files and the per-chapter audio (default: .)",
     )
     parser.add_argument(
         "--epub", default=None,
-        help="EPUB file (default: the only .epub in --folder)",
+        help="EPUB file (default: the only .epub in --folder; wins over TXT)",
+    )
+    parser.add_argument(
+        "--txt", action="append", default=None, metavar="PATH",
+        help="TXT file to use as a chapter (repeatable; default: all .txt in --folder)",
+    )
+    parser.add_argument(
+        "--text-dir", default=None,
+        help="folder holding the chapter .txt files (default: --folder)",
+    )
+    parser.add_argument(
+        "--split", nargs="?", const="auto", default=None, metavar="REGEX",
+        help=("split a single .txt into chapters on lines matching REGEX "
+              "(default when omitted: common chapter headings, then form feeds)"),
+    )
+    parser.add_argument(
+        "--encoding", default=None,
+        help="TXT encoding (default: detect BOM/UTF-8, fall back to Windows-1252)",
+    )
+    parser.add_argument(
+        "--title", default=None,
+        help="book title (default for TXT: the file or folder name)",
+    )
+    parser.add_argument(
+        "--author", default=None,
+        help="author name (optional for TXT)",
     )
     parser.add_argument(
         "--audio-dir", default=None,
@@ -104,6 +131,12 @@ def options_from_args(args):
         folder=args.folder,
         epub=args.epub,
         audio_dir=args.audio_dir,
+        txt=args.txt,
+        text_dir=args.text_dir,
+        split=args.split,
+        encoding=args.encoding,
+        title=args.title,
+        author=args.author,
         out=args.out,
         lang=args.lang,
         exclude=exclude,

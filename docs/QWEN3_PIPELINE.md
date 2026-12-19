@@ -24,9 +24,11 @@ recording.
 
 ## What v2 does differently
 
-- **Surgical EPUB packaging.** Untouched entries (fonts, images, CSS, the
-  navigation document, the cover) are copied byte for byte; only the chapter
-  XHTML, the package document, and the new SMIL/audio entries change. The
+- **Surgical EPUB packaging and TXT input.** With an existing EPUB, untouched
+  entries (fonts, images, CSS, the navigation document, the cover) are copied
+  byte for byte; only the chapter XHTML, the package document, and the new
+  SMIL/audio entries change. With TXT input, a minimal EPUB 3 source is
+  generated first, then packaged the same way. The
   `mimetype` entry stays first and uncompressed.
 - **Sentence-level fragments.** Text is flattened, split at sentence
   boundaries, and re-serialized with one `<span id="...">` per sentence.
@@ -88,8 +90,9 @@ local copy, pass `--model C:\models\Qwen3-ForcedAligner-0.6B`.
 
 ## Quick start
 
-Put the EPUB and one audio file per chapter in a folder (same rules as v1),
-then either choose **Qwen3 Forced Aligner** in the web UI, or run:
+Put the EPUB (or chapter `.txt` files) and one audio file per chapter in a
+folder (same rules as v1), then either choose **Qwen3 Forced Aligner** in the
+web UI, or run:
 
 ```bat
 run.bat --v2 --folder "C:\books\my book"
@@ -117,6 +120,37 @@ To produce a real EPUB without a GPU (useful for testing the packager), use
 `--fake-aligner`. Timings are proportional and **not** accurate, but the EPUB
 structure and overlays are real.
 
+### TXT input
+
+v2 accepts plain text as an alternative to an EPUB:
+
+```bat
+run.bat --v2 --folder "C:\books\my text book" --lang en
+run.bat --v2 --folder "C:\books\my text book" --lang en --split
+```
+
+- **Several `.txt` files** — each file is one chapter, sorted naturally by name.
+  No splitting is applied, so the count must equal the audio count.
+- **One `.txt` file** — one chapter by default. Pass `--split` to split it on
+  lines matching the default chapter-heading pattern (`Chapter 1`,
+  `CHAPTER IV`, `Part 2`, `Book One`, ...), falling back to form feeds and then
+  one chapter. Pass `--split REGEX` to use your own line pattern.
+- **Form feeds** — a single file without `--split` is also split on `\f`
+  (page/chapter breaks) when there is more than one block.
+- **Front matter** — text before the first heading becomes its own chapter.
+- **Language is required** — plain text has no `dc:language`, so pass `--lang`.
+  Use a Qwen3-supported language name or code (see below).
+- **Title/author** — `--title` defaults to the TXT file name (single file) or
+  folder name (multiple files); `--author` is optional.
+- **Encoding** — UTF-8/UTF-16 BOMs are detected, then strict UTF-8, then
+  Windows-1252/Latin-1. Override with `--encoding cp1252` if needed.
+- **Output** — a minimal EPUB 3 is generated in `_qwen_work/source/book.epub`,
+  then the normal pipeline adds audio, SMIL overlays and validation. The output
+  has no cover, CSS or images because TXT carries none.
+
+If a folder contains both an EPUB and TXT files, the EPUB is used unless you
+pass `--txt` or `--text-dir`.
+
 ---
 
 ## Options
@@ -125,11 +159,17 @@ Pass these after `--v2`, e.g. `run.bat --v2 --folder . --device cuda:0`.
 
 | Option | Meaning |
 |---|---|
-| `--folder PATH` | Folder with the EPUB and audio (default: current folder). |
-| `--epub PATH` | Use a specific EPUB. |
+| `--folder PATH` | Folder with the EPUB or TXT files and audio (default: current folder). |
+| `--epub PATH` | Use a specific EPUB (wins over TXT). |
+| `--txt PATH` | Use a TXT file as one chapter (repeatable). |
+| `--text-dir PATH` | Read the chapter `.txt` files from another folder. |
+| `--split [REGEX]` | Split a single `.txt` on lines matching `REGEX` (no value: chapter headings, then form feeds). |
+| `--encoding NAME` | TXT encoding (default: auto-detect UTF-8/UTF-16, then Windows-1252). |
+| `--title TEXT` | Book title (TXT default: file or folder name). |
+| `--author TEXT` | Author name (optional, TXT). |
 | `--audio-dir PATH` | Read audio from another folder. |
 | `--out PATH` | Output folder (default: `<folder>/output`). |
-| `--lang CODE` | Language name or code: `en`, `eng`, `English`, … Default: EPUB `dc:language`. |
+| `--lang CODE` | Language name or code: `en`, `eng`, `English`, … Default: EPUB `dc:language`; required for TXT. |
 | `--exclude REGEX` | Skip matching EPUB documents. Default skips `cover`, `nav`, `toc`, `titlepage`. Pass `""` to keep everything. |
 | `--max-chunk-seconds N` | Planned narration length per alignment pass (default 150). Maximum 170: with the safety tail, no pass exceeds qwen-asr's 180-second audio limit. |
 | `--min-coverage F` | Reject a chapter when less than this fraction of characters align (default 0.98). |
@@ -172,7 +212,9 @@ rejected before the model loads, with the real device list in the message.
 ## How a build works
 
 1. `qwen_pipeline.epub` reads `META-INF/container.xml`, the OPF, the manifest,
-   and the spine. Cover and nav documents are skipped.
+   and the spine. Cover and nav documents are skipped. For TXT input,
+   `qwen_pipeline.textbook` first writes a minimal EPUB 3 at
+   `_qwen_work/source/book.epub` and the same steps continue from there.
 2. Each spine document is parsed with lxml. Text blocks are flattened into a
    string plus an index map, split into sentences, and wrapped in spans.
 3. Audio and chapters are paired by natural sort order, exactly as in v1.

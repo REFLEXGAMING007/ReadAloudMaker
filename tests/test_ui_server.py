@@ -174,7 +174,113 @@ class UiServerTests(unittest.TestCase):
         # A broken EPUB must not crash the scan; it becomes a warning.
         self.assertTrue(payload["warnings"])
 
+    # -- TXT scans ---------------------------------------------------------
+    def _text_folder(self, texts, audio=2, single=False):
+        folder = tempfile.mkdtemp(dir=self.temp)
+        if single:
+            with open(os.path.join(folder, "book.txt"), "w",
+                      encoding="utf-8") as handle:
+                handle.write(texts[0])
+        else:
+            for index, text in enumerate(texts, start=1):
+                with open(os.path.join(folder, "chapter%02d.txt" % index), "w",
+                          encoding="utf-8") as handle:
+                    handle.write(text)
+        for index in range(1, audio + 1):
+            with open(os.path.join(folder, "chapter%02d.mp3" % index), "wb") as handle:
+                handle.write(b"audio")
+        return folder
+
+    TEXT_ONE = "Chapter One\n\nFirst sentence here. Another sentence follows."
+    TEXT_TWO = "Chapter Two\n\nSecond chapter sentence. One more sentence."
+
+    def test_scan_txt_input(self):
+        folder = self._text_folder([self.TEXT_ONE, self.TEXT_TWO])
+        status, payload = self.json_request(
+            "POST", "/api/scan",
+            body={"folder": folder, "engine": "qwen", "language": "en"})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["inputType"], "text")
+        self.assertEqual(payload["epub"], "")
+        self.assertEqual([item["name"] for item in payload["texts"]],
+                         ["chapter01.txt", "chapter02.txt"])
+        self.assertEqual(payload["chapters"], 2)
+        self.assertEqual(payload["language"], "en")
+        self.assertTrue(payload["ready"])
+        self.assertEqual(payload["warnings"], [])
+
+    def test_scan_txt_needs_language(self):
+        folder = self._text_folder([self.TEXT_ONE, self.TEXT_TWO])
+        status, payload = self.json_request(
+            "POST", "/api/scan",
+            body={"folder": folder, "engine": "qwen"})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["chapters"], 2)
+        self.assertFalse(payload["ready"])
+        self.assertTrue(any("language" in warning for warning in payload["warnings"]))
+
+    def test_scan_single_txt_with_split(self):
+        folder = self._text_folder(
+            [self.TEXT_ONE + "\n\n" + self.TEXT_TWO], single=True)
+        status, payload = self.json_request(
+            "POST", "/api/scan",
+            body={"folder": folder, "engine": "qwen", "language": "en",
+                  "split": "auto"})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["chapters"], 2)
+        self.assertEqual(len(payload["texts"]), 1)
+        self.assertTrue(payload["ready"])
+
+    def test_scan_classic_txt_keeps_short_chapters(self):
+        folder = self._text_folder(
+            ["Preface.\n\n" + self.TEXT_ONE + "\n\n" + self.TEXT_TWO],
+            audio=3, single=True)
+        status, payload = self.json_request(
+            "POST", "/api/scan",
+            body={"folder": folder, "engine": "classic", "language": "eng",
+                  "split": "auto"})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["chapters"], 3)
+        self.assertTrue(payload["ready"])
+
+    def test_scan_single_txt_without_split_warns_about_audio_count(self):
+        folder = self._text_folder([self.TEXT_ONE], audio=2)
+        status, payload = self.json_request(
+            "POST", "/api/scan",
+            body={"folder": folder, "engine": "qwen", "language": "en"})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["chapters"], 1)
+        self.assertFalse(payload["ready"])
+        self.assertTrue(any("audio file" in warning for warning in payload["warnings"]))
+
+    def test_scan_epub_wins_when_both_are_present(self):
+        folder = tempfile.mkdtemp(dir=self.temp)
+        with open(os.path.join(folder, "book.epub"), "wb") as handle:
+            handle.write(b"not really an epub")
+        with open(os.path.join(folder, "chapter01.txt"), "w",
+                  encoding="utf-8") as handle:
+            handle.write(self.TEXT_ONE)
+        with open(os.path.join(folder, "chapter01.mp3"), "wb") as handle:
+            handle.write(b"audio")
+        status, payload = self.json_request(
+            "POST", "/api/scan",
+            body={"folder": folder, "engine": "qwen", "language": "en"})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["inputType"], "epub")
+        self.assertTrue(any("Both EPUB and TXT" in warning
+                            for warning in payload["warnings"]))
+
     # -- uploads -----------------------------------------------------------
+    def test_upload_accepts_txt(self):
+        status, payload = self.json_request(
+            "POST", "/api/upload?name=chapter01.txt",
+            body="Chapter 1\n\nHello.".encode("utf-8"))
+        self.assertEqual(status, 201)
+        self.assertEqual(payload["name"], "chapter01.txt")
+        self.assertTrue(os.path.isfile(payload["path"]))
+        status, payload = self.json_request("POST", "/api/upload/reset", body={})
+        self.assertEqual(status, 200)
+
     def test_upload_and_reset(self):
         status, payload = self.json_request(
             "POST", "/api/upload?name=chapter1.mp3", body=b"fake audio bytes")

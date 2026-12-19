@@ -25,6 +25,7 @@
   };
 
   const AUDIO_EXT = [".mp3", ".m4a", ".m4b", ".wav", ".ogg", ".flac", ".aac", ".opus"];
+  const TEXT_EXT = [".txt"];
 
   // ---------------------------------------------------------------- helpers
   function esc(value) {
@@ -297,6 +298,9 @@
       $("showNoise").checked = true;
       $("log").classList.remove("hide-noise");
     }
+    if (localStorage.getItem("readaloud.split") === "1") {
+      $("splitText").checked = true;
+    }
     updateOutputPreview();
     if (folder) scan(false);
   }
@@ -307,13 +311,18 @@
     localStorage.setItem("readaloud.engine", state.engine);
     localStorage.setItem("readaloud.device", $("device").value);
     localStorage.setItem("readaloud.noise", $("showNoise").checked ? "1" : "0");
+    localStorage.setItem("readaloud.split", $("splitText").checked ? "1" : "0");
+  }
+
+  function splitChoice() {
+    return $("splitText") && $("splitText").checked ? "auto" : "";
   }
 
   // -------------------------------------------------------------------- scan
   async function scan(verbose) {
     const folder = $("folder").value.trim();
     if (!folder) {
-      if (verbose) toast("Choose the folder that holds the EPUB and audio.", "error");
+      if (verbose) toast("Choose the folder that holds the EPUB or TXT files and audio.", "error");
       return;
     }
     $("scanBtn").disabled = true;
@@ -325,6 +334,10 @@
           folder: folder,
           engine: state.engine,
           exclude: $("exclude").value.trim(),
+          language: $("language").value.trim(),
+          title: $("title").value.trim(),
+          author: $("author").value.trim(),
+          split: splitChoice(),
         },
       });
       state.scan = data;
@@ -347,12 +360,15 @@
     const warnings = data.warnings || [];
     card.classList.toggle("warn", warnings.length > 0 || !data.ready);
     $("scanBadge").textContent = data.ready ? "Ready" : "Check files";
-    $("scanTitle").textContent = data.title || data.epub || baseName(data.folder) || "Book";
+    $("scanTitle").textContent = data.title || data.epub || data.txt || baseName(data.folder) || "Book";
     $("scanSub").textContent = data.language ? "· " + data.language : "";
 
     const chips = [];
     if (data.chapters != null) chips.push(chip(data.chapters, "chapters"));
     if (data.fragments != null) chips.push(chip(data.fragments, "sentences"));
+    if (data.inputType === "text") {
+      chips.push(chip((data.texts || []).length, (data.texts || []).length === 1 ? "TXT file" : "TXT files"));
+    }
     chips.push(chip((data.audio || []).length, "audio files"));
     const stats = $("scanStats");
     stats.innerHTML = chips.join("");
@@ -407,6 +423,7 @@
       keep_work: $("keepWork").checked,
       title: $("title").value.trim(),
       author: $("author").value.trim(),
+      split: splitChoice(),
       prepare_only: $("prepareOnly").checked,
       max_chunk_seconds: Number($("maxChunk").value),
       min_coverage: Number($("minCoverage").value) / 100,
@@ -725,10 +742,11 @@
   function handleFiles(fileList) {
     const files = Array.from(fileList || []).filter((file) => {
       const name = file.name.toLowerCase();
-      return name.endsWith(".epub") || AUDIO_EXT.some((extension) => name.endsWith(extension));
+      return name.endsWith(".epub") || TEXT_EXT.some((extension) => name.endsWith(extension)) ||
+        AUDIO_EXT.some((extension) => name.endsWith(extension));
     });
     if (!files.length) {
-      toast("Drop an EPUB together with the chapter audio files.", "error");
+      toast("Drop an EPUB or TXT files together with the chapter audio files.", "error");
       return;
     }
     uploadFiles(files);
@@ -809,6 +827,10 @@
     $("out").addEventListener("input", () => { updateOutputPreview(); savePrefs(); });
     $("device").addEventListener("change", () => savePrefs());
     $("exclude").addEventListener("change", () => scan(false));
+    $("language").addEventListener("change", () => scan(false));
+    $("title").addEventListener("change", () => scan(false));
+    $("author").addEventListener("change", () => scan(false));
+    $("splitText").addEventListener("change", () => { savePrefs(); scan(false); });
     $("epubSelect").addEventListener("change", (event) => { state.epub = event.target.value; });
 
     $("maxChunk").addEventListener("input", () => { $("maxChunk").dataset.touched = "1"; updateRangeLabels(); });

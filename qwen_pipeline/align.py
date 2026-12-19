@@ -191,6 +191,15 @@ def language_name(value):
     )
 
 
+def language_code(value):
+    """Return a short BCP 47-ish code for a supported language name/code."""
+    name = language_name(value)
+    for code in sorted(LANGUAGE_NAMES, key=lambda item: (len(item), item)):
+        if LANGUAGE_NAMES[code] == name:
+            return code
+    return "en"
+
+
 class QwenAligner(object):
     """Lazy, single-model Qwen3 forced aligner."""
 

@@ -100,12 +100,23 @@ def normalize_options(payload, engine_key):
     else:
         out = os.path.join(folder, "output")
 
+    split = _clean_string(payload.get("split"), "Chapter split", 600)
+    if split and split != "auto":
+        try:
+            re.compile(split)
+        except re.error as exc:
+            raise OptionError("Chapter split pattern is not valid: %s" % exc)
+
     options = {
         "folder": folder,
         "out": out,
         "epub": _clean_string(payload.get("epub"), "EPUB file", 400),
         "language": _clean_string(payload.get("language"), "Language", 80),
         "exclude": _clean_string(payload.get("exclude"), "Exclude pattern", 600),
+        "title": _clean_string(payload.get("title"), "Title", 300),
+        "author": _clean_string(payload.get("author"), "Author", 300),
+        "split": split,
+        "encoding": _clean_string(payload.get("encoding"), "Text encoding", 80),
         "keep_work": _bool(payload.get("keep_work")),
     }
 
@@ -119,8 +130,6 @@ def normalize_options(payload, engine_key):
 
     if engine_key == "classic":
         options.update({
-            "title": _clean_string(payload.get("title"), "Title", 300),
-            "author": _clean_string(payload.get("author"), "Author", 300),
             "prepare_only": _bool(payload.get("prepare_only")),
         })
     elif engine_key == "qwen":
@@ -175,6 +184,13 @@ def build_command(engine, options):
             argv += ["--author", options["author"]]
         if options.get("exclude"):
             argv += ["--exclude", options["exclude"]]
+        if options.get("split"):
+            if options["split"] == "auto":
+                argv.append("--split")
+            else:
+                argv += ["--split", options["split"]]
+        if options.get("encoding"):
+            argv += ["--encoding", options["encoding"]]
         if options.get("prepare_only"):
             argv.append("--prepare-only")
         if options.get("keep_work"):
@@ -190,6 +206,17 @@ def build_command(engine, options):
         argv += ["--lang", options["language"]]
     if options.get("exclude"):
         argv += ["--exclude", options["exclude"]]
+    if options.get("title"):
+        argv += ["--title", options["title"]]
+    if options.get("author"):
+        argv += ["--author", options["author"]]
+    if options.get("split"):
+        if options["split"] == "auto":
+            argv.append("--split")
+        else:
+            argv += ["--split", options["split"]]
+    if options.get("encoding"):
+        argv += ["--encoding", options["encoding"]]
     argv += [
         "--max-chunk-seconds", "%g" % options["max_chunk_seconds"],
         "--min-coverage", "%g" % options["min_coverage"],
